@@ -1,0 +1,33 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FeedBridge · 笔记投递</title>
+<style>
+*{box-sizing:border-box}body{background:#f4f3ed;color:#153933;font:16px/1.7 system-ui;margin:0 auto;padding:22px;max-width:900px;overflow-wrap:anywhere}header{background:#123d37;color:white;padding:24px;border-radius:20px}h1,h2,p{margin:.3em 0}h2{font-size:20px}section,details{margin:16px 0;background:white;border-radius:18px;padding:20px}summary{font-weight:bold;cursor:pointer}select{display:block;width:100%;background:white;color:#153933}select,input,button{max-width:100%;font:inherit;border:1px solid #bfd0c8;border-radius:10px;padding:8px 14px;margin:5px 5px 5px 0}input:not([type=checkbox]){width:100%}input[type=checkbox]{accent-color:#166456;width:20px;height:20px}button{background:#15554a;color:white;cursor:pointer}button:disabled{opacity:.45}label{display:block}pre{white-space:pre-wrap;font:inherit;border-left:3px solid #db9c59;padding-left:16px}#msg{background:#fbe8be;position:sticky;top:0;border-radius:12px;padding:8px 14px}small{color:#eec086;letter-spacing:.12em}
+</style><header><small>FEEDBRIDGE　/　NAS</small><h1>把选好的笔记送到电台</h1>只读原文　·　手动确认　·　不公开、不制播</header>
+<p id="msg" role="status">只在这台 NAS 上预览。管理口令与电台密码不同。</p>
+<section><label>投递工具管理口令<input type="password" id="password" autocomplete="off"></label><button id="open">解锁工作台</button></section>
+<main hidden id="desk">
+<details id="pairing"><summary id="pairTitle">连接电台</summary>
+<p>在 Radio 设置里点「复制配对信息」，回到这里粘贴。每个工作台需要单独配对，10 分钟内有效。</p>
+<label>配对信息<input id="bundle" type="password" autocomplete="off" placeholder="粘贴来自可信 Radio 的完整信息"></label>
+<p id="destination" role="status"></p>
+<button id="bind" disabled>确认绑定</button>
+<details><summary>旧版手动填写</summary>
+<label>内网 HTTPS 地址和端口<input id="target" value="https://192.168.0.42:18080"></label>
+<label>从可信渠道核对的证书 SHA-256 指纹<input id="pin"></label>
+<label>一次性配对码<input id="code" type="password" autocomplete="off"></label>
+<button id="pair">核对证书并配对</button></details></details><section id="scope" hidden>
+<h2>选择笔记目录</h2><p id="current"></p>
+<p id="grant">请先在飞牛的 FeedBridge 应用设置中授权可访问的文件夹，只需读取权限。授权变更后重启应用，再解锁工作台。</p>
+<div id="picker" hidden><label>已授权文件夹<select id="roots"></select></label>
+<label>选择下一级子目录（可选）<select id="children"></select></label>
+<p id="candidate"></p><button id="parent">返回上一级</button><button id="apply">使用这个目录</button>
+<p>切换目录会清空预览，不会自动投递或撤回笔记。</p></div>
+</section>
+<section id="browse"><h2 id="dir">授权目录</h2><button id="up">上一级</button><button id="folder">递归列出本目录并勾选前 50 篇</button><button id="none">清空选择</button><div id="files"></div><button id="view">预览所选笔记</button> 每次最多 50 篇</section>
+<section id="review"><h2>核对脱敏全文</h2><p>首行作为标题。请自行核对人名、地址和业务信息。需修改时请编辑原文件后重新预览。</p><div id="preview"></div>
+<label><input id="agree" type="checkbox">我已核对上方全文和接收地址</label><button id="send" disabled>确认投递</button>
+<details id="snapshot" hidden><summary>单独导出 RSS 文件</summary>
+<p>仅下载到当前浏览器，包含上方全部通过检查的全文。不会发布订阅、同步到 Hub 或投递电台。文件未加密，请妥善保存。</p>
+<label><input type="checkbox" id="rssConsent">已核对本批全文，只导出本地 RSS 快照</label>
+<button id="export" disabled>下载 RSS 快照</button></details></section>
+<section><h2>投递记录</h2>撤回仅移出收件箱，无法收回已另存的副本。<div id="history"></div><button id="reload">刷新记录</button></section></main>
+<script src="./ui.js"></script></html>

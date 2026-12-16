@@ -1,0 +1,154 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "FeedBridge Delivery",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "/settings/bridge/v1"
+    }
+  ],
+  "paths": {
+    "/pair": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "pair",
+                  "publicKey"
+                ],
+                "properties": {
+                  "pair": {
+                    "type": "string"
+                  },
+                  "publicKey": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Durable receipt only. No production.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "source_id"
+                  ],
+                  "properties": {
+                    "source_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid payload"
+          },
+          "403": {
+            "description": "Denied, expired proof or revoked device"
+          },
+          "409": {
+            "description": "Identifier conflict"
+          },
+          "413": {
+            "description": "Over 512 KiB"
+          },
+          "429": {
+            "description": "Rate limited; retry later"
+          }
+        }
+      }
+    },
+    "/events": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./delivery.schema.json"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Durable receipt only. No production.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "event_id",
+                    "status"
+                  ],
+                  "properties": {
+                    "event_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "accepted",
+                        "stale"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid payload"
+          },
+          "403": {
+            "description": "Denied, expired proof or revoked device"
+          },
+          "409": {
+            "description": "Identifier conflict"
+          },
+          "413": {
+            "description": "Over 512 KiB"
+          },
+          "429": {
+            "description": "Rate limited; retry later"
+          }
+        },
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Feed-Time",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Unix milliseconds, ±90 seconds"
+          },
+          {
+            "in": "header",
+            "name": "X-Feed-Signature",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Ed25519 signature, base64url. See README for signing bytes."
+          }
+        ]
+      }
+    }
+  }
+}

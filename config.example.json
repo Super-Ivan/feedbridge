@@ -1,0 +1,16 @@
+{
+  "root": "./example-vault",
+  "folders": [
+    "Radio"
+  ],
+  "requireTag": true,
+  "tag": "radio",
+  "allowVoice": false,
+  "allowEdit": false,
+  "state": "./state",
+  "server": "http://127.0.0.1:41786/settings/bridge/v1",
+  "push": false,
+  "exportFeeds": false,
+  "confirmPublication": false,
+  "feedBase": "https://example.org/notes"
+}
