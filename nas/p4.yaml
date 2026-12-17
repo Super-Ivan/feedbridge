@@ -8,6 +8,8 @@ services:
     user: "1000:1001"
     environment:
       FB_P4: "yes"
+      RADIO_BIND: "${RADIO_BIND:?set RADIO_BIND}"
+      RADIO_PORT: "${RADIO_PORT:-18080}"
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     mem_limit: 192m

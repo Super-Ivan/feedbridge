@@ -25,12 +25,12 @@ ln -s ../password notes/越界.md
 docker network create --internal "$net" >/dev/null
 trap 'docker rm -f "$net-radio" "$net-sender" >/dev/null; docker network rm "$net" >/dev/null' EXIT
 opts=(--pull never --read-only --network "$net" --user 1000:1001 --cap-drop ALL)
-docker run -d "${opts[@]}" --name "$net-radio" --network-alias radio -e NODE_EXTRA_CA_CERTS=/private/cert.pem -v "$PWD/private:/private:ro" -v "$PWD/data:/data" -v "$PWD/release:/app/release:ro" -v "$PWD/password:/sender-password:ro" radio-p4-runtime:v1 release/serve.mjs >/dev/null
-docker run -d "${opts[@]}" --name "$net-sender" --network-alias sender -e FB_P4=yes -v "$PWD/notes:/notes:ro" -v "$PWD/password:/run/password:ro" -v "$PWD/state:/state" local/feedbridge-manual:1.2.0 >/dev/null
+docker run -d "${opts[@]}" --name "$net-radio" --network-alias radio -e RADIO_BIND=10.47.0.20 -e RADIO_PORT=18080 -e NODE_EXTRA_CA_CERTS=/private/cert.pem -v "$PWD/private:/private:ro" -v "$PWD/data:/data" -v "$PWD/release:/app/release:ro" -v "$PWD/password:/sender-password:ro" radio-p4-runtime:v1 release/serve.mjs >/dev/null
+docker run -d "${opts[@]}" --name "$net-sender" --network-alias sender -e FB_P4=yes -e RADIO_BIND=10.47.0.20 -e RADIO_PORT=18080 -v "$PWD/notes:/notes:ro" -v "$PWD/password:/run/password:ro" -v "$PWD/state:/state" local/feedbridge-manual:1.2.0 >/dev/null
 sleep 2
 docker exec "$net-radio" node release/accept.mjs first
 echo '新的一版' >>notes/短文.md
 docker restart -t 2 "$net-sender" >/dev/null
 sleep 1
 docker exec "$net-radio" node release/accept.mjs second
-docker run --rm "${opts[@]}" -e FB_P4=yes -e LAB_REBIND=synthetic --tmpfs /tmp -v "$PWD/test:/test:ro" -v "$PWD/test_rebind.py:/test_rebind.py:ro" -v "$PWD/private:/private:ro" local/feedbridge-manual:1.2.0 python -B /test_rebind.py
+docker run --rm "${opts[@]}" -e FB_P4=yes -e RADIO_BIND=10.47.0.20 -e RADIO_PORT=18080 -e LAB_REBIND=synthetic --tmpfs /tmp -v "$PWD/test:/test:ro" -v "$PWD/test_rebind.py:/test_rebind.py:ro" -v "$PWD/private:/private:ro" local/feedbridge-manual:1.2.0 python -B /test_rebind.py

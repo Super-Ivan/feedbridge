@@ -26,5 +26,5 @@ echo native-ok
 bash extracted/cmd/main stop
 trap - EXIT
 docker network create --internal p4c-check
-docker run -d --name p4c-radio --network p4c-check --network-alias radio --read-only --user 1000:1001 --cap-drop ALL -v "$PWD/private:/private:ro" -v "$PWD/data:/data" -v "$PWD/release:/app/release:ro" --pull never radio-p4-runtime:v1 release/serve.mjs
-docker run -d --name p4c-sender --network p4c-check --network-alias sender --read-only --user 1000:1001 --cap-drop ALL -e FB_P4=yes -v "$PWD/notes:/notes:ro" -v "$PWD/password:/run/password:ro" -v "$PWD/state:/state" --pull never local/feedbridge-manual:1
+docker run -d --name p4c-radio --network p4c-check --network-alias radio -e RADIO_BIND=10.47.0.20 -e RADIO_PORT=18080 --read-only --user 1000:1001 --cap-drop ALL -v "$PWD/private:/private:ro" -v "$PWD/data:/data" -v "$PWD/release:/app/release:ro" --pull never radio-p4-runtime:v1 release/serve.mjs
+docker run -d --name p4c-sender --network p4c-check --network-alias sender --read-only --user 1000:1001 --cap-drop ALL -e FB_P4=yes -e RADIO_BIND=10.47.0.20 -e RADIO_PORT=18080 -v "$PWD/notes:/notes:ro" -v "$PWD/password:/run/password:ro" -v "$PWD/state:/state" --pull never local/feedbridge-manual:1

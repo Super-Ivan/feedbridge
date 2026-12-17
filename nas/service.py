@@ -4,7 +4,7 @@ import os, ssl, secrets, stat, json, socket, time, ipaddress, hmac, re, fcntl
 from pathlib import Path
 from urllib.parse import urlsplit
 from http.server import BaseHTTPRequestHandler, HTTPServer
-from sender import Sender, Radio, clean, digest, encode, Notice, LIMIT, Ed25519PrivateKey
+from sender import Sender, Radio, HOST, PORT, clean, digest, encode, Notice, LIMIT, Ed25519PrivateKey
 
 def require(ok, message="请求无效，请重新预览。"):
     if not ok:
@@ -56,7 +56,9 @@ def allowed(name):
     return Path(name).suffix.lower() in (".md",".markdown",".txt")
 
 def endpoint(u):
-    if os.getenv("FB_P4")=="yes" and u.hostname=="192.168.0.42" and u.port==18080:
+    if os.getenv("FB_P4")=="yes":
+        require(os.getenv("RADIO_BIND") and u.scheme=="https" and u.hostname==HOST and u.port==PORT,
+                "配对目标与当前电台配置不一致，未连接。")
         return "radio",8443
     return u.hostname,u.port or 443
 

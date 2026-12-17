@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 const base="https://radio:8443";
-const origin="https://192.168.0.42:18080";
+const host=process.env.RADIO_BIND, port=process.env.RADIO_PORT||"18080";
+assert.ok(host && /^[0-9.]+$/.test(host) && /^[1-9][0-9]{3,4}$/.test(port));
+const origin="https://"+host+":"+port;
 const read=file=>readFileSync(file,"utf8").trim();
 let cookie="";
 async function call(path,body,expected=200,source=origin){
@@ -32,7 +34,7 @@ if(mode==="live"){
 if(mode==="first"){
  const url="https://example.org/feed.xml";
  await call(rss,{action:"add",url:"http://127.0.0.1/"},400);
- await call(rss,{action:"add",url:"https://192.168.0.42/"},400);
+ await call(rss,{action:"add",url:"https://10.47.0.20/"},400);
  assert.equal((await call(rss,{action:"add",url})).length,1);
  await call(rss,{action:"refresh",url},403);
  assert.equal((await call(rss,{action:"remove",url})).length,0);

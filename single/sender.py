@@ -3,6 +3,8 @@ import base64
 import ctypes
 import hashlib
 import hmac
+import ipaddress
+import sys
 import http.client
 import json
 import os
@@ -20,8 +22,30 @@ import yaml
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
-HOST, PORT = "192.168.0.42", 18080
-PIN = os.environ.get("RADIO_CERT_SHA256", "")
+def radio_settings(path, env):
+    if path.is_symlink():
+        raise ValueError("不支持配置链接")
+    if path.exists():
+        if not path.is_file() or path.stat().st_size>1024:
+            raise ValueError("请核对接收端配置")
+        config=json.loads(path.read_text("utf-8-sig"))
+        if not isinstance(config,dict) or set(config)!={"host","port","sha256"}:
+            raise ValueError("请核对接收端字段")
+        host,port,pin=config["host"],config["port"],config["sha256"]
+    else:
+        host=env.get("RADIO_BIND","127.0.0.1")
+        port=int(env.get("RADIO_PORT","18080"))
+        pin=env.get("RADIO_CERT_SHA256","")
+    networks=("10.0.0.0/8","172.16.0.0/12","192.168.0.0/16","127.0.0.1/32")
+    if (not isinstance(host,str) or not any(ipaddress.IPv4Address(host) in ipaddress.IPv4Network(n) for n in networks)
+            or type(port) is not int or not 1024<=port<=65535
+            or not isinstance(pin,str) or (pin and not re.fullmatch("[a-f0-9]{64}",pin))):
+        raise ValueError("接收端地址、端口或指纹无效")
+    return host,port,pin
+
+
+_CONFIG=Path(sys.executable if getattr(sys,"frozen",False) else __file__).resolve().with_name("radio.local.json")
+HOST, PORT, PIN = radio_settings(_CONFIG,os.environ)
 DEST = f"https://{HOST}:{PORT}"
 ROOT = "/settings/bridge"
 LIMIT = 512000
@@ -122,6 +146,8 @@ def clean(raw):
 
 class Radio:
     def __init__(self,host=HOST,port=PORT,pin=PIN,cert=None):
+        if not re.fullmatch("[0-9a-f]{64}",pin):
+            raise Notice("请先核对电台公开证书和 SHA-256 指纹。")
         self.host,self.port=host,port
         self.tls=ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
         pem=Path(cert or Path(__file__).with_name("radio.pem")).read_text("ascii")
