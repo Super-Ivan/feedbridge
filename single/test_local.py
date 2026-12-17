@@ -38,6 +38,8 @@ class LocalTest(unittest.TestCase):
         cls.addClassCleanup(tmp.cleanup)
         cls.base=Path(tmp.name)
         (cls.base/"data/storage").mkdir(parents=True)
+        # P4g 默认登录状态。只写入本轮临时目录。
+        (cls.base/"data/storage/.p4-access").write_text('{"v":1,"credential":null,"sessions":[]}',encoding="utf8")
         private=cls.base/"private"
         pin=certs(private)
         cls.password=(private/"password").read_text()
@@ -59,14 +61,14 @@ class LocalTest(unittest.TestCase):
         path=self.base/"case.md"
         for content in ("这篇#private/工作","#private\n内容","---\nprivate: true\n---\n内容","---\ntags: [private]\n---\n内容",
                         "---\nshare: false\n---\n内容","---\npublish: no\n---\n内容","---\n坏元数据\n正文",
-                        "-----BEGIN RSA PRIVATE KEY-----\nX","%%纯注释%%","<!--secret-->","正文"*90000):
+                        *(f"-----BEGIN {kind}PRIVATE KEY-----\nX" for kind in ("RSA ","EC ","")),"%%纯注释%%","<!--secret-->","正文"*90000):
             path.write_text(content,"utf8")
             with self.assertRaises(Notice):preview(path)
         path.write_text('示例\n"password": "虚构的口令"\n保留',"utf8")
         self.assertEqual(preview(path)["body"],"示例\n保留")
         with patch("sender.ctypes.windll.kernel32.GetDriveTypeW",return_value=4):
             with self.assertRaises(Notice):preview(path)
-        with self.assertRaises(Notice):Radio(pin="0"*64)
+        with self.assertRaises(Notice):Radio(pin="0"*64,cert=self.base/"private/cert.pem")
         with self.assertRaises(Notice):preview(self.base)
 
     def test_ui_and_recovery(self):
