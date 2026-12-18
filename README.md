@@ -1,5 +1,7 @@
 # FeedBridge · 把本地笔记变成订阅源
 
+[开发交接与最小验证](HANDOFF.md)
+
 给一个 Markdown 文件夹划定范围，只选带标签的文章。你可以把结果交给 RSS 阅读器，也可以单独授权，投递到 [Obsidian Radio](https://github.com/Super-Ivan/obsidian-radio) 的收件箱。
 
 **Node.js ≥ 22.13**　·　SQLite　·　RSS 2.0 / Atom / JSON Feed
