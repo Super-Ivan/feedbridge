@@ -42,3 +42,19 @@ tls/
 
 example-vault/
 *.wav
+
+# 本地交接、配对身份、信任与导出记录
+.local/
+device.json
+device.new
+投递记录.bin
+投递记录.new
+trusted-browsers.json
+trusted-browsers.new
+rss-index.json
+rss-index.new
+radio.new
+password
+selection
+selection.new
+lan

@@ -14,12 +14,23 @@
 
 ~~~sh
 npm ci --ignore-scripts
+node examples/preview.mjs
 npm test
-python -m pip install cryptography PyYAML
+python -m pip install cryptography PyYAML "pywin32; sys_platform == 'win32'"
 python -B -m unittest discover -s tests
 ~~~
 
-Node 覆盖采集与队列，Python 覆盖目标配置和端点边界。改协议时，在 Radio 的独立测试副本中记录并检出待验的桥版本，再按 Radio 指南验证 [合同](contract.test.mjs) 和 [配对](pair.test.mjs)。单跑固定旧版本无法验证桥的新改动。不要在实际配对目录内做试验。
+示例应汇总入选、缺少指定标签、私密标签各 1 篇。只读入口为 `node bridge.mjs --preview config.json`，不打开状态库。正式扫描新增 upsert、withdraw 计数，回执区分 accepted 和 stale。预览不能代表历史队列或最终送达结果。
+
+[共用样本](tests/notes.json)由两套测试读取。Node 覆盖筛选、三种导出、撤回替换和重启重试，也用[模拟 DOM](tests/nas-ui.test.mjs)检查飞牛预览与撤回。Python 覆盖端点、手选复查、重复投递、部分失败和 RSS 快照。Windows 文件和隐藏窗口检查依赖本机磁盘及 Tk，在其他平台跳过，飞牛用模拟文件读取，未覆盖 Linux 文件描述符权限。飞牛保留 docs 二元组，reasons 按下标对应，发送结果新增 accepted 和 duplicates。Windows 由发送旧快照改为要求重读一致，原文件不可读时仍可通过记录撤回。
+
+本轮不迁移 SQLite、设备记录或事件结构。升级前先离线核对新筛选结果，避免整批意外更新或撤回。回退时一并还原对应前端和服务，不覆盖状态文件。改协议时，在 Radio 的独立测试副本中记录并检出待验的桥版本，再按 Radio 指南验证 [合同](contract.test.mjs) 和 [配对](pair.test.mjs)。单跑固定旧版本无法验证桥的新改动。不要在实际配对目录内做试验。
+
+## 复现飞牛预览首图
+
+可选步骤，使用已安装 Python Playwright、配套 Chromium 和中文字体的环境。在仓库根目录运行 `python -B examples/nas_preview.py`。脚本在离线浏览器中打开 [NAS 页面](nas/index.html)，用进程内调用替代网络传输和目录读取，实际运行 [界面逻辑](nas/ui.js)、[预览服务](nas/service.py)和[正文筛选](single/sender.py)。只允许状态、列表和预览操作，不启动监听服务。虚构三篇中应通过一篇，另两篇分别因私密标签和禁止分享声明排除。脚本还会核对窄屏宽度及清空选择后的状态。
+
+检查 `output/playwright/nas-preview.png` 仅含虚构选文和排除原因，确认无账户、设备信息、地址、被排除正文和私人文件名后，复制到 [README 首图](docs/nas-preview.png)。不要提交 output 目录。Node 的三篇标签示例使用另一组输入。
 
 ## 审查与回退
 

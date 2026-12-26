@@ -1,0 +1,82 @@
+[
+  {
+    "name": "普通选材",
+    "note": "#radio\n晴天",
+    "body": "晴天"
+  },
+  {
+    "name": "手动选材",
+    "note": "晴天",
+    "body": "晴天"
+  },
+  {
+    "name": "私密子标签",
+    "note": "#radio\n示例#PRIVATE/工作",
+    "body": null
+  },
+  {
+    "name": "私密注释",
+    "note": "#radio\n示例\n%% #private %%",
+    "body": null
+  },
+  {
+    "name": "私密属性",
+    "note": "---\nPrivate: ON\n---\n#radio\n示例",
+    "body": null
+  },
+  {
+    "name": "含糊声明",
+    "note": "---\nshare: unclear\n---\n#radio\n示例",
+    "body": null
+  },
+  {
+    "name": "并存标签",
+    "note": "---\ntags: [radio]\ntag: private\n---\n示例",
+    "body": null
+  },
+  {
+    "name": "转义标签",
+    "note": "---\ntags: [radio, \"pr\\u0069vate\"]\n---\n示例",
+    "body": null
+  },
+  {
+    "name": "允许声明",
+    "note": "---\nprivate: OFF\nshare: yes\npublish: 1\n---\n#radio\n晴天",
+    "body": "晴天"
+  },
+  {
+    "name": "正文声明",
+    "note": "#radio\n示例\npublish: off",
+    "body": null
+  },
+  {
+    "name": "私钥标记",
+    "note": "#radio\n示例\n-----BEGIN TEST PRIVATE KEY-----",
+    "body": null
+  },
+  {
+    "name": "控制字符",
+    "note": "#radio\n示例\u202e",
+    "body": null
+  },
+  {
+    "name": "没有正文",
+    "note": "#radio\n%% 注释 %%",
+    "body": null
+  },
+  {
+    "name": "口令行",
+    "note": "#radio\n\"password\": \"SYNTHETIC\"\nAuthorization: FAKE\n口令：示例\n晴天",
+    "body": "晴天"
+  },
+  {
+    "name": "联系方式",
+    "note": "#radio\nreader@example.invalid 13800000000 https://example.invalid sk-synthetic_only",
+    "body": "〔邮箱〕 〔号码〕 〔链接或路径〕 〔密钥〕"
+  },
+  {
+    "name": "未结束元数据",
+    "note": "---\ntags: radio\n#radio\n示例",
+    "body": null
+  }
+]

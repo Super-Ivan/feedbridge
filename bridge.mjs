@@ -33,33 +33,55 @@ function endpoint(base) {
     throw Error("Use HTTPS or loopback");
   return url.href.replace(/\/+$/, "");
 }
-export function clean(markdown, config) {
+const privateTag = /#private(?![a-z0-9_-])/i;
+class InvalidNote extends Error {}
+
+export function clean(markdown, config, exclude = () => {}) {
+  function skip(reason) {
+    exclude(reason);
+    return null;
+  }
   let text = markdown
     .replace(/^\uFEFF/, "")
     .replace(/\r\n?/g, "\n")
     .trim();
+  // Veto before removing comments, code and frontmatter. Never widen opt-in.
+  if (/[\x00-\x08\x0b-\x1f\u202a-\u202e\u2066-\u2069]/u.test(text)) return skip("控制字符");
+  if (/-----BEGIN [^-]*PRIVATE KEY/i.test(text)) return skip("私钥标记");
+  if (privateTag.test(text)) return skip("私密标签");
   let tags = [];
-  if (/^---[ \t]*\n/.test(text)) {
-    const end = /\n---[ \t]*(?:\n|$)/.exec(text);
-    if (!end) throw Error("Invalid frontmatter");
+  if (/^---[ \t]*(?:\n|$)/.test(text)) {
+    const head = /^---[ \t]*\n([\s\S]*?)^---[ \t]*(?:\n|$)/m.exec(text);
+    if (!head || head[1].length > 32768) throw new InvalidNote("Invalid frontmatter · 元数据未结束或过长，已停止扫描。");
     let meta;
     try {
-      meta = parse(text.slice(text.indexOf("\n") + 1, end.index), {
-        maxAliasCount: 0,
-        strict: true,
-        prettyErrors: false,
+      meta = parse(head[1], {
+        schema: "failsafe", mapAsMap: true, maxAliasCount: 0, strict: true,
+        prettyErrors: false, logLevel: "error",
       });
+      if (meta != null && !(meta instanceof Map)) throw Error();
     } catch {
-      throw Error("Invalid note metadata; scan stopped");
+      throw new InvalidNote("无法安全识别 YAML 元数据，已停止扫描。");
     }
-    if (
-      /^(true|yes|1)$/i.test(String(meta?.private)) ||
-      [meta?.publish, meta?.share].some((v) => /^(false|no|0)$/i.test(String(v)))
-    )
-      return null;
-    tags = [meta?.tags ?? meta?.tag ?? []].flat().flatMap((s) => String(s).split(/[,\s]+/));
-    text = text.slice(end.index + end[0].length);
+    for (const [key, value] of meta ?? []) {
+      if (typeof key !== "string" || key === "<<") throw new InvalidNote("YAML 键名不受支持，已停止扫描。");
+      const name = key.trim().toLowerCase();
+      if (["private", "publish", "share"].includes(name)) {
+        const safe = name === "private" ? /^(false|no|0|off)$/i : /^(true|yes|1|on)$/i;
+        if (typeof value !== "string" || !safe.test(value.trim())) return skip("禁止分享");
+      }
+      if (name === "tags" || name === "tag") {
+        for (const tag of [value].flat()) {
+          if (tag != null && typeof tag !== "string") return skip("标签格式异常");
+          if (/(?:^|[^\p{L}\p{N}_])private(?![\p{L}\p{N}_])/iu.test(tag ?? "")) return skip("私密标签");
+        }
+      }
+    }
+    tags = [meta?.get("tags") ?? meta?.get("tag") ?? []].flat().flatMap((s) => String(s).split(/[,\s]+/));
+    text = text.slice(head[0].length);
   }
+  if (/^\s*(?:private\s*:\s*(?:yes|true|on|1)|(?:share|publish)\s*:\s*(?:no|false|off|0))\s*$/im.test(text))
+    return skip("禁止分享");
   text = text
     .replace(/%%[\s\S]*?(?:%%|$)/g, "")
     .replace(/<!--[\s\S]*?(?:-->|$)/g, "")
@@ -67,23 +89,28 @@ export function clean(markdown, config) {
     .replace(/!\[\[[^\]]*\]\]|!\[[^\]]*\]\([^)]*\)/g, "")
     .replace(/\[\[([^\]]+)\]\]/g, (_, s) => (s.includes("|") ? s.split("|").pop() : ""))
     .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
-    .replace(/^.*(?:api[_ -]?key|password|secret|token|密码|密钥)\s*[:=：].*$/gim, "")
-    .replace(/^\s*[^:\n]{1,64}::.*$/gm, "")
+    .replace(/^.*(?:(?:api[_ -]?key|password|secret|token|authorization|密码|密钥|口令)["']?\s*[:=：]|::).*$/gim, "")
+    .replace(/https?:\/\/\S+|(?:[a-z]:\\|\\\\|\/(?:home|Users|mnt)\/)\S+/gi, "〔链接或路径〕")
+    .replace(/(?<![\p{L}\p{N}_.+-])[\p{L}\p{N}_.+-]+@[\p{L}\p{N}_.-]+\.[\p{L}\p{N}_]+/gu, "〔邮箱〕")
+    .replace(/(?<!\d)(?:\+?86[- ]?)?1[3-9]\d{9}(?!\d)|(?<!\d)\d{17}[\dxX](?!\d)/g, "〔号码〕")
+    .replace(/\b(?:sk-|ghp_|github_pat_)[\p{L}\p{N}_-]{8,}/giu, "〔密钥〕")
     .trim();
-  for (const m of text.replace(/\x60[^\x60]*\x60/g, "").matchAll(/(?:^|\s)#([\p{L}\p{N}_/-]+)/gu))
+  const tagText = text.replace(/\x60[^\x60]*\x60/g, "");
+  // Removing markup can join fragments into a privacy marker.
+  if (privateTag.test(tagText)) return skip("私密标签");
+  for (const m of tagText.matchAll(/(?:^|\s)#([\p{L}\p{N}_/-]+)/gu))
     tags.push(m[1]);
   tags = tags.map((x) => x.replace(/^#/, "").toLowerCase());
-  if (
-    tags.includes("private") ||
-    (config.requireTag !== false && !tags.includes((config.tag || "radio").toLowerCase()))
-  )
-    return null;
+  if (config.requireTag !== false && !tags.includes((config.tag || "radio").toLowerCase()))
+    return skip("缺少指定标签");
   const body = text
     .replace(/(^|\s)#[\p{L}\p{N}_/-]+/gu, "$1")
     .replace(/^#{1,6}\s+/gm, "")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
-  if (!body) return null;
+  if (!body) return skip("清洗后为空");
+  if ([...body].length > 80000 || Buffer.byteLength(JSON.stringify(body)) > 480000)
+    return skip("正文超限");
   return {
     title: body.split("\n")[0].slice(0, 100),
     body,
@@ -96,9 +123,9 @@ export function clean(markdown, config) {
   };
 }
 
-function files(config) {
+function files(config, report = () => {}) {
   const root = realpathSync(config.root),
-    seen = new Map();
+    seen = new Map(), visited = new Set();
   if (!Array.isArray(config.folders) || !config.folders.length) throw Error("Explicit folders required");
   function visit(dir) {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -109,10 +136,26 @@ function files(config) {
         continue;
       }
       if (!entry.isFile() || !/\.(md|markdown|txt)$/i.test(path)) continue;
+      const name = relative(root, path);
+      if (visited.has(name)) continue;
+      visited.add(name);
       const stat = lstatSync(path);
-      if (!stat.isFile() || stat.nlink > 1 || stat.size > 512000) continue;
-      const doc = clean(readFileSync(path, "utf8"), config);
-      if (doc) seen.set(relative(root, path), doc);
+      if (!stat.isFile() || stat.nlink > 1 || stat.size > 512000) {
+        report(name, "链接或文件超限");
+        continue;
+      }
+      const raw = readFileSync(path);
+      let text;
+      try {
+        text = new TextDecoder("utf-8", { fatal: true }).decode(raw);
+      } catch {
+        throw new InvalidNote("笔记不是有效的 UTF-8，已停止扫描。");
+      }
+      const doc = clean(text, config, (reason) => report(name, reason));
+      if (doc) {
+        seen.set(name, doc);
+        report(name, "入选");
+      }
     }
   }
   for (const folder of config.folders) {
@@ -136,7 +179,7 @@ export function openBridge(state) {
   const get = (k) => db.prepare("SELECT v FROM kv WHERE k=?").get(k)?.v;
   const put = (k, v) => db.prepare("INSERT OR REPLACE INTO kv VALUES(?,?)").run(k, v);
   if (!get("source")) put("source", randomUUID());
-  function scan(config) {
+  function scan(config, changes = {}) {
     const root = realpathSync(config.root);
     const rel = relative(root, realpathSync(state));
     if (!rel || (!isAbsolute(rel) && rel.split(sep)[0] !== "..")) throw Error("Keep state outside the vault");
@@ -155,6 +198,7 @@ export function openBridge(state) {
         const digest = JSON.parse(row.doc).digest;
         byDigest.set(digest, byDigest.has(digest) ? null : row);
       }
+      changes.upsert = changes.withdraw = 0;
       function record(path, item, rev, doc) {
         const event = {
           schema_version: 1,
@@ -168,6 +212,7 @@ export function openBridge(state) {
         };
         if (!valid(event) || Buffer.byteLength(JSON.stringify(event)) > 524288)
           throw Error("Document outside delivery limits");
+        changes[event.operation]++;
         put("date:" + item, event.updated_at);
         db.prepare("INSERT OR REPLACE INTO notes VALUES(?,?,?,?)").run(
           path,
@@ -226,7 +271,7 @@ export function openBridge(state) {
     put("source", source);
     put("server", url);
   }
-  async function send() {
+  async function send(receipts = { accepted: 0, stale: 0 }) {
     if (!get("server")) throw Error("Not paired");
     const due = db.prepare("SELECT * FROM outbox WHERE next<=? ORDER BY rowid LIMIT 60").all(Date.now());
     for (const row of due) {
@@ -244,6 +289,7 @@ export function openBridge(state) {
         });
         if (ack.event_id !== event.event_id || !["accepted", "stale"].includes(ack.status))
           throw Error("No receipt");
+        receipts[ack.status]++;
         db.prepare("DELETE FROM outbox WHERE item=? AND event=?").run(row.item, row.event);
       } catch (e) {
         const delay = Math.min(3600000, 5000 * 2 ** row.tries) + Math.floor(Math.random() * 2000);
@@ -306,27 +352,42 @@ export function openBridge(state) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   process.umask(0o077);
-  const config = JSON.parse(readFileSync(process.argv[2] || "config.json", "utf8"));
-  const b = openBridge(config.state || "state");
+  let b;
   try {
-    if (process.env.FEED_PAIR) await b.pair(config.server, process.env.FEED_PAIR);
-    const count = b.scan(config);
-    if (config.exportFeeds === true) {
-      if (config.confirmPublication !== true) throw Error("Publication disabled");
-      const dir = join(config.state || "state", "out");
-      mkdirSync(dir, { recursive: true });
-      for (const [file, text] of Object.entries(b.feeds(config.feedBase))) {
-        writeFileSync(join(dir, file + ".tmp"), text);
-        renameSync(join(dir, file + ".tmp"), join(dir, file));
+    const [first, path, ...extra] = process.argv.slice(2);
+    const preview = first === "--preview";
+    if (extra.length || (!preview && (path || first?.startsWith("-")))) throw Error("Invalid arguments");
+    const config = JSON.parse(readFileSync((preview ? path : first) || "config.json", "utf8"));
+    if (preview) {
+      const counts = {};
+      files(config, (name, reason) => {
+        counts[reason] = (counts[reason] || 0) + 1;
+        if (process.stdout.isTTY) console.log(reason, JSON.stringify(name));
+      });
+      console.log(JSON.stringify({ preview: true, counts }));
+    } else {
+      b = openBridge(config.state || "state");
+      if (process.env.FEED_PAIR) await b.pair(config.server, process.env.FEED_PAIR);
+      const changes = {};
+      const count = b.scan(config, changes);
+      if (config.exportFeeds === true) {
+        if (config.confirmPublication !== true) throw Error("Publication disabled");
+        const dir = join(config.state || "state", "out");
+        mkdirSync(dir, { recursive: true });
+        for (const [file, text] of Object.entries(b.feeds(config.feedBase))) {
+          writeFileSync(join(dir, file + ".tmp"), text);
+          renameSync(join(dir, file + ".tmp"), join(dir, file));
+        }
       }
+      const receipts = { accepted: 0, stale: 0 };
+      const pending = config.push === true ? await b.send(receipts) : b.status();
+      console.log({ selected: count, ...changes, pending: pending.length, failed: pending.filter((x) => x.error).length, ...receipts });
+      if (config.push && pending.length) process.exitCode = 2;
     }
-    const pending = config.push === true ? await b.send() : b.status();
-    console.log({ selected: count, pending: pending.length, failed: pending.filter((x) => x.error).length });
-    if (config.push && pending.length) process.exitCode = 2;
-  } catch {
-    console.error("FeedBridge stopped. Check scope, metadata, pairing and endpoint. No note data logged.");
+  } catch (error) {
+    console.error(error instanceof InvalidNote ? error.message : "FeedBridge 已停止。请检查参数、目录、UTF-8 编码、元数据、配对和接收地址。");
     process.exitCode = 1;
   } finally {
-    b.close();
+    b?.close();
   }
 }

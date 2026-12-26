@@ -105,7 +105,17 @@ class LocalTest(unittest.TestCase):
         def items():
             return [json.loads(i[0]) for i in db.execute("select data from delivery_items")]
         self.assertEqual(items(),[])
-        path.write_text("发出前文件已变化，此句不可送达","utf8")
+        original=path.read_bytes()
+        path.write_text("#private\n发出前文件已变化，此句不可送达","utf8")
+        view.check.invoke()
+        with patch("window.messagebox.askyesno",return_value=True),patch("window.simpledialog.askstring",return_value=self.password):
+            view.send.invoke()
+            finish()
+        self.assertEqual(items(),[])
+        self.assertIsNone(view.draft)
+        path.write_bytes(original)
+        with patch("window.filedialog.askopenfilename",return_value=str(path)):
+            view.pick()
         view.check.invoke()
         with patch("window.messagebox.askyesno",return_value=True),patch("window.simpledialog.askstring",return_value=self.password):
             view.send.invoke()

@@ -31,7 +31,8 @@ def opened(root, relative, directory=False):
                         entries.append([ent.name,sub])
             return sorted(entries,key=lambda e:(not e[1],e[0]))
         info=os.fstat(fd)
-        require(stat.S_ISREG(info.st_mode) and info.st_nlink==1 and info.st_size<=LIMIT and allowed(relative))
+        require(stat.S_ISREG(info.st_mode) and info.st_nlink==1 and info.st_size<=LIMIT and allowed(relative),
+                "仅支持 500 KiB 以内的普通 Markdown 或 TXT 文件，不支持硬链接。")
         with os.fdopen(fd,"rb",closefd=False) as f:
             return clean(f.read(LIMIT+1))
     finally:
@@ -138,24 +139,33 @@ class Local(Sender):
             self.batch={}
             return {"message":"已配对。未投递任何笔记。"}
         if action=="preview":
+            self.batch={}
             paths=d["paths"]
             require(isinstance(paths,list) and 0<len(paths)<=50 and len(set(paths))==len(paths),"一次请选择 1 至 50 篇。")
-            self.batch={}
+            batch={}
             docs=[]
+            reasons=[]
             for path in paths:
                 try:
                     doc=opened(self.scope,path)
                     docs.append([path,doc["body"]])
-                    self.batch[path]=doc["digest"]
-                except (Notice,OSError):
+                    batch[path]=doc["digest"]
+                    reasons.append("已送达相同内容，投递时跳过，仍可导出" if self.already_sent(self.identity("/"+path),doc) else "")
+                except Notice as e:
                     docs.append([path,None])
+                    reasons.append(str(e))
+                except OSError:
+                    docs.append([path,None])
+                    reasons.append("文件不可读取，请检查权限或链接。")
             self.nonce=secrets.token_hex(24)
             self.until=time.monotonic()+600
-            return {"docs":docs,"nonce":self.nonce}
+            self.batch=batch
+            return {"docs":docs,"reasons":reasons,"nonce":self.nonce}
         manual=action=="export"
         require(d.get("confirm") is True and (manual or self.radio),"请先核对操作并确认。")
         if manual:require(d.get("purpose")=="manual-rss","请单独确认 RSS 导出。")
         if action=="withdraw":
+            self.batch={}
             return {"message":self.deliver(d["key"],None,confirmed=True)}
         require((manual or action=="send") and self.batch and d["nonce"]==self.nonce and time.monotonic()<self.until)
         batch,self.batch=self.batch,{}
@@ -164,9 +174,24 @@ class Local(Sender):
         if manual:
             if not self.file.exists():self.save()
             return {"xml":snapshot.export(self.folder,[(self.identity("/"+p),doc) for p,doc in docs])}
-        for p,doc in docs:
-            self.deliver(self.identity("/"+p),doc,confirmed=True)
-        return {"message":f"已核对 {len(docs)} 篇投递回执，重复内容自动跳过。"}
+        accepted=duplicates=0
+        for p in batch:
+            key=self.identity("/"+p)
+            try:
+                # Waiting for a previous receipt may have made the preflight stale.
+                doc=opened(self.scope,p)
+                require(doc["digest"]==batch[p],"笔记已变更，后续未发送。")
+                if self.already_sent(key,doc):
+                    duplicates+=1
+                    continue
+                self.deliver(key,doc,confirmed=True)
+            except (Notice,OSError,ValueError) as e:
+                reason=str(e) if isinstance(e,Notice) else "连接或保存中断。"
+                raise Notice(f"已确认 {accepted} 篇，跳过重复 {duplicates} 篇。{reason}请核对记录并重新预览。") from None
+            accepted+=1
+        return {"message":f"已确认入箱 {accepted} 篇，跳过重复 {duplicates} 篇。可在记录中撤回。",
+                "accepted":accepted,"duplicates":duplicates}
+
 
 class Handler(BaseHTTPRequestHandler):
     failed={}

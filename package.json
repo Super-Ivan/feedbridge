@@ -6,7 +6,7 @@
     "node": ">=22.13"
   },
   "scripts": {
-    "test": "node --test bridge.test.mjs"
+    "test": "node --test bridge.test.mjs tests/nas-ui.test.mjs"
   },
   "dependencies": {
     "feed": "6.0.0",

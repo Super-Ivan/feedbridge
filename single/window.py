@@ -116,8 +116,9 @@ class Window:
             self.text.config(state="normal")
             self.text.insert("1.0",doc["body"])
             self.text.config(state="disabled")
-            self.draft=(key,doc)
-            self.status.set("本地脱敏预览 · 不发送文件名、目录、附件或原始元数据。")
+            self.draft=(key,doc,filename)
+            self.status.set("相同内容已送达，无需重复投递。" if self.sender.already_sent(key,doc)
+                            else "本地脱敏预览 · 发送前会复查，内容变化需重新选择。")
         except Notice as e:
             self.status.set(str(e))
         except Exception:
@@ -125,8 +126,8 @@ class Window:
         self.enable()
     def submit(self):
         if self.busy or not self.checked.get() or not self.draft:return
-        key,doc=self.draft
-        if not messagebox.askyesno("确认发送这篇预览？","接收方  "+DEST+"\n\n"+doc["title"]+"\n\n仅入箱，不加入公开 RSS，不授权编辑或语音。",default="no"):
+        key,doc,filename=self.draft
+        if not messagebox.askyesno("确认发送这篇预览？","接收方  "+DEST+"\n\n仅入箱，不加入公开 RSS，不授权编辑或语音。",default="no"):
             self.checked.set(False)
             self.status.set("已取消，未发送。")
             self.enable()
@@ -137,18 +138,20 @@ class Window:
             if not secret:
                 self.status.set("已取消配对，未发送。")
                 return
-        self.run(key,doc,secret)
+        self.run(key,doc,secret,filename)
     def withdraw(self):
         if self.busy or not self.tree.selection():return
         key=self.tree.selection()[0]
-        if messagebox.askyesno("撤回确认","将从电台收件箱移除这篇笔记，原文件不变。\n\n"+self.sender.state["items"][key]["title"],default="no"):
+        if messagebox.askyesno("撤回确认","将从电台收件箱移除这篇笔记，原文件不变。已保存的副本无法收回。",default="no"):
+            self.clear()
             self.run(key,None,None)
-    def run(self,key,doc,secret):
+    def run(self,key,doc,secret,filename=None):
         self.busy=True
         self.status.set("正在等待电台确认…")
         self.enable()
         def action():
-            if secret:self.sender.pair(secret)
+            if doc is not None:
+                return self.sender.send_preview(filename,key,doc,secret,confirmed=True)
             return self.sender.deliver(key,doc,confirmed=True)
         future=self.pool.submit(action)
         def done():
@@ -161,6 +164,7 @@ class Window:
                 self.status.set(result+"。可在「记录与撤回」查看。")
                 self.clear()
             except Notice as e:
+                self.clear()
                 self.status.set(str(e))
             except ssl.SSLError:
                 self.status.set("证书验证失败，已停止。请联系管理员核对证书。")

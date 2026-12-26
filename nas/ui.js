@@ -1,6 +1,6 @@
 const $=id=>document.getElementById(id);
 let source="",selection="",relative=[],rootId="";
-let path=[],nonce="",target="",busy=false;
+let path=[],nonce="",target="",busy=false,previewVersion=0;
 const say=text=>$("msg").textContent=text;
 async function api(action,extra={}){
  if(typeof deviceAccess!=="undefined")return deviceAccess.request(action,{selection,...extra});
@@ -23,7 +23,9 @@ function node(parent,type,text,fn){
  return e;
 }
 function clear(){
+ previewVersion++;
  nonce="";
+ $("summary").textContent="";
  $("rssConsent").checked=false;
  $("export").disabled=true;
  $("preview").replaceChildren();
@@ -54,7 +56,8 @@ async function status(){
  for(const [key,title,state,rev] of data.history.reverse()){
   const line=node($("history"),"p",title+" · 第 "+rev+" 版 · "+state+" ");
   if(state!=="已撤回")node(line,"button","撤回",async()=>{
-   if(!confirm("从收件箱撤回《"+title+"》？"))return "已取消";
+   if(!confirm("从收件箱撤回所选笔记？已导出的副本无法收回。"))return "已取消";
+   clear();
    const r=await api("withdraw",{key,confirm:true});
    await status();
    return r.message;
@@ -170,16 +173,22 @@ $("none").onclick=()=>{clear();document.querySelectorAll("#files input").forEach
 $("view").onclick=task(async()=>{
  clear();
  const paths=Array.from(document.querySelectorAll("#files input:checked"),e=>e.value);
+ const version=previewVersion;
  const data=await api("preview",{paths});
+ if(version!==previewVersion)return "选择已变更，请重新预览。";
  let count=0;
- for(const [name,text] of data.docs){
-  node($("preview"),"strong",name);
-  node($("preview"),"pre",text||"已排除 · 私密标记、文件不合规或不可读取");
+ for(const [index,[name,text]] of data.docs.entries()){
+  const reason=data.reasons?.[index];
+  const heading=node($("preview"),"strong",name);
+  node(heading,"span",text?"通过检查":"已排除").className=text?"pass":"skip";
+  if(text&&reason)node($("preview"),"p",reason);
+  node($("preview"),"pre",text||reason||"私密标记、文件不合规或不可读取").className=text?"body":"reason";
   if(text)count++;
  }
  if(count)nonce=data.nonce;
+ $("summary").textContent="通过 "+count+" 篇　·　排除 "+(paths.length-count)+" 篇";
  node($("preview"),"p","接收方 · "+(target||"未配对"));
- return "可投递 "+count+" 篇，已排除 "+(paths.length-count)+" 篇。预览 10 分钟有效。";
+ return "通过检查 "+count+" 篇，已排除 "+(paths.length-count)+" 篇。预览 10 分钟有效。";
 });
 $("agree").onchange=()=>{$("send").disabled=!($("agree").checked&&target&&nonce)};
 $("send").onclick=task(async()=>{

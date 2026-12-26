@@ -107,8 +107,15 @@ def clean(raw):
                         safe=("false","no","0","off") if k=="private" else ("true","yes","1","on")
                         if not isinstance(value,yaml.ScalarNode) or value.value.strip().lower() not in safe:
                             raise Notice("笔记禁止分享，已拦截。")
-                    if k in ("tag","tags") and re.search(r"(?i)(?<!\w)private(?!\w)",head[1][value.start_mark.index:value.end_mark.index]):
-                        raise Notice("标签包含 private，已拦截。")
+                    if k in ("tag","tags"):
+                        if re.search(r"(?i)(?<!\w)private(?!\w)",head[1][value.start_mark.index:value.end_mark.index]):
+                            raise Notice("标签包含 private，已拦截。")
+                        tags=value.value if isinstance(value,yaml.SequenceNode) else [value]
+                        for tag in tags:
+                            if not isinstance(tag,yaml.ScalarNode):
+                                raise Notice("标签格式异常，已拦截。")
+                            if re.search(r"(?i)(?<!\w)private(?!\w)",tag.value):
+                                raise Notice("标签包含 private，已拦截。")
         except (yaml.YAMLError,RecursionError,ValueError):
             raise Notice("无法安全识别元数据，已停止。") from None
         text=text[head.end():]
@@ -139,8 +146,10 @@ def clean(raw):
         line=re.sub(r"(^|\s)#[\w/-]+",r"\1",line)
         lines.append(re.sub(r"^#{1,6}\s+","",line).rstrip())
     body=re.sub(r"\n{3,}","\n\n","\n".join(lines)).strip()
-    if not body or len(body)>80000 or len(encode(body))>480000:
-        raise Notice("脱敏后的正文为空或超出投递上限，请精简后重试。")
+    if not body:
+        raise Notice("脱敏后没有可投递的正文。")
+    if len(body)>80000 or len(encode(body))>480000:
+        raise Notice("正文超出投递上限，请精简后重试。")
     return {"title":body.splitlines()[0][:90],"body":body,"format":"text/plain","extent":"full",
             "digest":digest(body.encode()),"allow_edit":False,"allow_voice":False}
 
@@ -231,6 +240,25 @@ class Sender:
     def identity(self,path):
         return hmac.digest(bytes.fromhex(self.state["seed"]),os.path.normcase(os.path.abspath(path)).encode(),"sha256").hex()
 
+    def send_preview(self,path,identity,doc,password=None,*,confirmed=False):
+        if confirmed is not True:
+            raise Notice("尚未确认，不会发送。")
+        def check():
+            try:
+                if self.identity(path)!=identity or preview(path)!=doc:
+                    raise Notice("预览已变化，请重新选择并核对。")
+            except OSError:
+                raise Notice("文件不可读，请重新选择。") from None
+        check()
+        if password:
+            self.pair(password)
+            check()
+        return self.deliver(identity,doc,confirmed=True)
+
+    def already_sent(self,identity,doc):
+        old=self.state["items"].get(identity)
+        return bool(old and old["status"]=="已送达" and old["digest"]==doc["digest"])
+
     def deliver(self,identity,doc,*,confirmed=False):
         if confirmed is not True:
             raise Notice("尚未确认，不会发送。")
@@ -241,7 +269,7 @@ class Sender:
         if doc and (doc["allow_edit"] is not False or doc["allow_voice"] is not False or digest(doc["body"].encode())!=doc["digest"]):
             raise Notice("预览已变更，请重新选择。")
         signature=doc["digest"] if doc else "withdraw"
-        if old and old["digest"]==signature and old["status"]!="待核实":
+        if doc and self.already_sent(identity,doc):
             return "相同内容已送达，无需重复投递。"
         if not old or old["digest"]!=signature:
             event={"schema_version":1,"event_id":str(uuid.uuid4()),"source_id":self.state["source"],
